@@ -1,126 +1,117 @@
 # ============================================================================
-#  dorado correct, split into blocks and across CPU/GPU
+#  dorado correct 0.8.3, on CPU, with the inference split into chunks
 # ============================================================================
-# Replaces the old single monolithic `dorado correct` job, which needed ~200 GB
-# on the one GPU node and could not be resumed if it died.
+# Correction uses its own dorado release (dorado_correct.version, 0.8.3; see
+# README.md, "Why read correction uses dorado 0.8.3"). 0.8.3 has --to-paf and
+# --from-paf but not --compute-num-blocks or --run-block-id, so:
 #
-#   correct_num_blocks : asks dorado how many blocks the input splits into.
-#                        Also BUILDS THE FASTQ INDEX -- this must happen once,
-#                        before any block job starts, or the block jobs race
-#                        each other trying to create it.
-#   correct_overlap    : all-vs-all overlaps -> PAF. CPU only, big memory.
-#                        Runs on the fat zen3x/zen5x nodes, in parallel.
-#   correct_inference  : reads the PAF back and corrects. GPU (or CPU).
-#   correct_merge      : concatenates the per-block FASTA.
+#   correct_overlap   : one job: all-vs-all overlaps for every read, streamed
+#                       into dorado_correct.chunks PAFs by the read being
+#                       corrected (column 6), each sorted on column 6. 0.8.3's
+#                       --from-paf starts a new pile whenever column 6
+#                       changes, so a read's overlaps must be contiguous.
+#                       Peak disk is about the full PAF plus one sorted chunk.
+#   correct_inference : one job per chunk: --from-paf on CPU.
+#   correct_merge     : concatenates the chunks; stops on a read name that
+#                       two chunks both corrected.
 #
 # Runs ONCE per sample, on dorado_correct's own fixed (min_q, min_len)
 # cutoff (see get_dorado_correct_input in Snakefile) -- not per assembly
 # grid cell. The assembly grid's min_len sweep is applied AFTER this, on the
 # corrected output (see 3_2_length_filter_corrected.smk).
 
-checkpoint correct_num_blocks:
-    input:
-        dorado = dorado_bin,
-        a = get_dorado_correct_input
-    output:
-        a = "data/dorado/{input}/num_blocks.txt"
-    threads:
-        16
-    resources:
-        mem_mb = resources["correct_blocks"]["mem_mb"],
-        runtime = resources["correct_blocks"]["runtime"],
-    log:
-        "logs/correct_num_blocks/{input}.log"
-    shell:
-        """
-        "{input.dorado}" correct {input.a} \
-            --index-size {config[dorado_correct][index_size]} \
-            --compute-num-blocks > {output.a} 2> {log}
-        """
-
-
 rule correct_overlap:
     input:
-        dorado = dorado_bin,
-        a  = get_dorado_correct_input,
-        nb = "data/dorado/{input}/num_blocks.txt",
+        dorado = dorado_correct_bin,
+        a = get_dorado_correct_input,
     output:
-        a = temp("data/dorado/{input}/block_{block}.paf")
+        a = temp(expand("data/dorado/{{input}}/chunk_{block}.paf",
+                        block=range(CORRECT_CHUNKS)))
+    params:
+        dir = lambda w: f"data/dorado/{w.input}",
+        n = CORRECT_CHUNKS,
     threads:
         64
-    # Memory: on a 32 GB input FASTQ (--index-size 4G), 2.5x the input
-    # (80 GB) was OOM-killed on every block, and one block still hit 164 GB
-    # at 160 GB. 6x (~190 GB for that input) fits most blocks; one block of
-    # a 32 GB input needed 12x (390 GB), so a block that still runs out gets
-    # two doublings instead of the profile's one retry.
-    # Only the main process may retry: the SLURM jobstep otherwise also
+    # Peaked at ~10x the input FASTQ (12.5 GB in, 129 GB, 1.5 h at --index-size
+    # 2G). Only the main process may retry: the SLURM jobstep otherwise also
     # honours `retries`, restarting the job inside its own allocation with a
-    # doubled mem_mb SLURM never granted -- two more OOM kills, ~1.5 h wasted.
+    # doubled mem_mb SLURM never granted.
     retries:
         0 if workflow.remote_exec else 2
     resources:
-        mem_mb = scaled_mem(6, 64000),
+        mem_mb = scaled_mem(14, 64000),
         runtime = scaled_time(0.08, 720),
     log:
-        "logs/correct_overlap/{input}_block{block}.log"
+        "logs/correct_overlap/{input}.log"
     shell:
-        """
+        r"""
+        raw={params.dir}/raw
+        rm -rf "$raw" && mkdir -p "$raw"
         "{input.dorado}" correct {input.a} \
-            --index-size {config[dorado_correct][index_size]} \
-            --run-block-id {wildcards.block} \
+            -i {config[dorado_correct][index_size]} \
             --to-paf \
             --device cpu \
-            --threads {threads} > {output.a} 2> {log}
+            --threads {threads} 2> {log} \
+          | awk -F'\t' -v n={params.n} -v d="$raw" '
+              !($6 in c) {{ c[$6] = k++ % n }}
+              {{ print > (d "/" c[$6] ".paf") }}'
+        if grep -q '\[error\]' {log}; then exit 1; fi
+        for i in $(seq 0 $(({params.n} - 1))); do
+            touch "$raw/$i.paf"
+            LC_ALL=C sort -s -t$'\t' -k6,6 -T "$raw" -S 8G "$raw/$i.paf" \
+                > {params.dir}/chunk_$i.paf
+            rm -f "$raw/$i.paf"
+        done
+        rmdir "$raw"
         """
 
 
 rule correct_inference:
     input:
-        dorado = dorado_bin,
+        dorado = dorado_correct_bin,
         a   = get_dorado_correct_input,
-        paf = "data/dorado/{input}/block_{block}.paf",
+        paf = "data/dorado/{input}/chunk_{block}.paf",
     output:
-        a = temp("data/dorado/{input}/block_{block}.fasta")
+        a = temp("data/dorado/{input}/chunk_{block}.fasta")
     threads:
-        16
+        64
+    # 1/16 of a 12.5 GB input: 95-172 GB, 40-105 min each at 64 threads.
+    retries:
+        0 if workflow.remote_exec else 2
     resources:
-        # On the GPU node, retries can't ask for more than that node has
-        # (GPU_MEM_CAP). On CPU (inference_device: "cpu") it runs on the
-        # big-memory nodes, so retries may keep doubling up to CPU_MEM_CAP.
-        mem_mb = scaled_mem(0.5, 32000,
-                            CPU_MEM_CAP if INFER_DEVICE == "cpu" else GPU_MEM_CAP),
+        mem_mb = scaled_mem(14, 64000),
         runtime = scaled_time(0.05, 480),
-        **({"gres": INFER_GRES} if INFER_GRES else {}),
     log:
-        "logs/correct_inference/{input}_block{block}.log"
+        "logs/correct_inference/{input}_chunk{block}.log"
     shell:
-        """
-        "{input.dorado}" correct {input.a} \
+        r"""
+        if [ ! -s {input.paf} ]; then
+            echo "chunk {wildcards.block}: no overlaps, nothing to correct" > {log}
+            : > {output.a}
+            exit 0
+        fi
+        # Each chunk reads through its own symlink, so the .fai index files
+        # the jobs write next to their input don't collide.
+        reads=data/dorado/{wildcards.input}/reads_{wildcards.block}.fastq
+        ln -sf "$(realpath {input.a})" "$reads"
+        trap 'rm -f "$reads" "$reads.fai"' EXIT
+        "{input.dorado}" correct "$reads" \
             --from-paf {input.paf} \
-            --device {INFER_DEVICE} > {output.a} 2> {log}
+            --device cpu \
+            --threads {threads} > {output.a} 2> {log}
+        if grep -q '\[error\]' {log}; then exit 1; fi
         """
-
-
-def correct_blocks(wildcards):
-    """Expand to one FASTA per block, once the checkpoint has told us how many."""
-    nb_file = checkpoints.correct_num_blocks.get(**wildcards).output.a
-    with open(nb_file) as fh:
-        n = int(fh.read().strip())
-    if n > MAX_BLOCKS:
-        raise WorkflowError(
-            f"dorado reported {n} blocks for '{wildcards.input}', above "
-            f"max_blocks={MAX_BLOCKS}. Increase dorado_correct.index_size "
-            f"(fewer, larger blocks) or raise max_blocks if this is expected."
-        )
-    return expand("data/dorado/{sample}/block_{block}.fasta",
-                  sample=wildcards.input, block=range(n))
 
 
 rule correct_merge:
     input:
-        correct_blocks
+        expand("data/dorado/{{input}}/chunk_{block}.fasta",
+               block=range(CORRECT_CHUNKS))
     output:
         a = temp("data/dorado/{input}.fasta")
+    # Without this, data/dorado/<sample>/chunk_0.fasta would also match here.
+    wildcard_constraints:
+        input = r"[^/]+"
     # A plain cat, but writing a large FASTA under a small cgroup memory
     # limit likely stalls on page-cache writeback: ~6 GB of blocks timed out at
     # 60 min twice with 5 GB. Same 16 GB floor as rule chopper.
@@ -130,7 +121,12 @@ rule correct_merge:
         mem_mb = scaled_mem(0, 16000),
         runtime = scaled_time(0, 240),
     shell:
-        """
+        r"""
+        dup=$({{ grep -h '^>' {input} || true; }} | sort | uniq -d | wc -l)
+        if [ "$dup" -gt 0 ]; then
+            echo "$dup read names were corrected in more than one chunk" >&2
+            exit 1
+        fi
         cat {input} > {output.a}
         """
 

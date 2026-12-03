@@ -5,19 +5,23 @@
 # path hardcoded in config.yaml. This rule fetches a pinned version instead,
 # so a fresh clone of the pipeline is self-contained.
 #
+# Two releases can be fetched: dorado.version for basecalling, alignment and
+# polishing, and dorado_correct.version for read correction (see README.md,
+# "Why read correction uses dorado 0.8.3").
+#
 # To use a dorado you installed yourself, set an absolute path in config:
 #     dorado:
 #       path: /my/own/dorado/bin/dorado
-# and this rule will never run.
+# (or dorado_correct.path) and this rule never runs for it.
 
 rule get_dorado:
     output:
-        binary = protected(f"resources/dorado-{DORADO_VERSION}-linux-x64/bin/dorado")
+        binary = protected("resources/dorado-{version}-linux-x64/bin/dorado")
     params:
-        url = ("https://cdn.oxfordnanoportal.com/software/analysis/"
-               f"dorado-{DORADO_VERSION}-linux-x64.tar.gz"),
+        url = lambda w: ("https://cdn.oxfordnanoportal.com/software/analysis/"
+                         f"dorado-{w.version}-linux-x64.tar.gz"),
         outdir = "resources",
-        tarball = f"resources/dorado-{DORADO_VERSION}-linux-x64.tar.gz",
+        tarball = lambda w: f"resources/dorado-{w.version}-linux-x64.tar.gz",
     threads:
         2
     resources:
@@ -26,7 +30,7 @@ rule get_dorado:
         runtime = 120,
         disk_mb = 20000,
     log:
-        "logs/get_dorado.log"
+        "logs/get_dorado_{version}.log"
     shell:
         """
         mkdir -p {params.outdir}

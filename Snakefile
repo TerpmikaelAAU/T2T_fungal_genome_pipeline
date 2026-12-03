@@ -76,8 +76,8 @@ for _name, _s in SAMPLES.items():
         )
 
 # minq/minlen identify one cell of the read-filtering grid (see config.yaml
-# `filter:`); block identifies one dorado-correct chunk. Constraining them to
-# digits keeps "{input}_q10_l5000" parsing as input="{input}", minq="10",
+# `filter:`); block identifies one dorado-correct chunk; version is a dorado
+# release (x.y.z). Constraining minq/minlen/block to digits keeps "{input}_q10_l5000" parsing as input="{input}", minq="10",
 # minlen="5000" instead of Snakemake trying every split. `selector` picks
 # which grid-winner strategy a downstream result came from (see SELECTORS
 # below and 6_01_highest_busco.smk). `asm` is which hifiasm pass a grid
@@ -87,6 +87,7 @@ wildcard_constraints:
     minq     = r"\d+",
     minlen   = r"\d+",
     block    = r"\d+",
+    version  = r"\d+\.\d+\.\d+",
     selector = r"lowest_contig|highest_busco|most_t2t",
     asm      = r"hifiasm|hifiasm_telo",
 
@@ -330,12 +331,15 @@ def hifiasm_inputs(wildcards):
 
 
 # ============================================================================
-#  Dorado binary
+#  Dorado binaries
 # ============================================================================
 # config may give either:
 #   dorado: {version: "2.1.2"}          -> fetched by rule get_dorado
 #   dorado: {path: /abs/path/dorado}    -> use an existing install, no download
 # A bare string (the old format) is still accepted and treated as a path.
+# dorado_correct takes the same version/path keys for its own release, which
+# stays at 0.8.3 (README.md, "Why read correction uses dorado 0.8.3"). The
+# global dorado.path never feeds correction.
 _dorado_cfg = config["dorado"]
 if isinstance(_dorado_cfg, str):
     DORADO_VERSION = None
@@ -345,9 +349,18 @@ else:
     DORADO_BIN = (_dorado_cfg.get("path")
                   or f"resources/dorado-{DORADO_VERSION}-linux-x64/bin/dorado")
 
+_dc_cfg = config["dorado_correct"]
+DORADO_CORRECT_VERSION = str(_dc_cfg.get("version", "0.8.3"))
+DORADO_CORRECT_BIN = (_dc_cfg.get("path")
+                      or f"resources/dorado-{DORADO_CORRECT_VERSION}-linux-x64/bin/dorado")
+
 def dorado_bin(wildcards):
     """Declared as a rule input so dorado jobs wait for the download."""
     return DORADO_BIN
+
+def dorado_correct_bin(wildcards):
+    """The dorado release used by dorado correct (see dorado_bin)."""
+    return DORADO_CORRECT_BIN
 
 # ============================================================================
 #  Adaptive resources
@@ -366,7 +379,6 @@ def dorado_bin(wildcards):
 # below already account for roughly 3x expansion on .gz reads.
 
 CPU_MEM_CAP = 1_500_000   # zen5x has 2.3 TB; stay well under
-GPU_MEM_CAP = 240_000     # bio-node10 has 256 TB total
 MAX_RUNTIME = 10080       # 7 days, BioCloud's ceiling
 
 def scaled_mem(factor, floor_mb, cap_mb=CPU_MEM_CAP):
@@ -406,10 +418,6 @@ resources = {
     "seqkit":           {"mem_mb": 10000,  "runtime": 6000},
     "dorado_align":     {"mem_mb": 75000,  "runtime": MAX_RUNTIME},
     "dorado_polish":    {"mem_mb": 100000, "runtime": MAX_RUNTIME},
-    # dorado correct, split into its three stages
-    "correct_blocks":   {"mem_mb": 32000,  "runtime": 120},
-    "correct_overlap":  {"mem_mb": 250000, "runtime": 720},
-    "correct_infer":    {"mem_mb": 60000,  "runtime": 480},
     "tidk":             {"mem_mb": 2000,   "runtime": 120},  # peaked at ~420 MB (explore)
     # annotation, BAGS (11_annotation_bags.smk)
     "geneml":           {"mem_mb": 48000,  "runtime": 360},
@@ -431,10 +439,11 @@ for _rule, _res in resources.items():
 # GPU request for BioCloud's single A10 node (bio-node10).
 GPU_GRES = "gpu:a10:1"
 
-# Inference may be pinned to CPU via config, in which case it must NOT ask
-# for the GPU -- otherwise it queues behind GPU work for no reason.
-INFER_DEVICE = config["dorado_correct"].get("inference_device", "cuda:all")
-INFER_GRES = "" if INFER_DEVICE == "cpu" else GPU_GRES
+# dorado correct runs on CPU only: 0.8.3 was only tested there, and later
+# releases need the GPU for inference. Older configs still name a device.
+if config["dorado_correct"].get("inference_device", "cpu") != "cpu":
+    logger.warning("dorado_correct.inference_device is ignored: read "
+                   "correction always runs on CPU (see README.md).")
 
 # Polishing likewise (config `dorado_polish.device`). dorado's CPU path
 # runs one torch thread per inference worker, so on CPU it gets a whole
@@ -443,10 +452,10 @@ POLISH_DEVICE = config.get("dorado_polish", {}).get("device", "cuda:all")
 POLISH_GRES = "" if POLISH_DEVICE == "cpu" else GPU_GRES
 POLISH_THREADS = 64 if POLISH_DEVICE == "cpu" else 16
 
-# Safety valve: a typo in index_size (e.g. "4" instead of "4G") could make
-# dorado report a huge block count and flood the scheduler. Snakemake never
-# submits more than `jobs:` at once, but this fails fast and loudly instead.
-MAX_BLOCKS = config["dorado_correct"].get("max_blocks", 200)
+# dorado correct's inference is split into this many jobs per sample.
+CORRECT_CHUNKS = int(config["dorado_correct"].get("chunks", 16))
+if CORRECT_CHUNKS < 1:
+    raise WorkflowError("dorado_correct.chunks must be at least 1")
 
 include: "workflow/rules/0_0_get_dorado.smk"
 include: "workflow/rules/0_1_basecall.smk"
