@@ -9,8 +9,8 @@
 #                       into dorado_correct.chunks PAFs by the read being
 #                       corrected (column 6), each sorted on column 6. 0.8.3's
 #                       --from-paf starts a new pile whenever column 6
-#                       changes, so a read's overlaps must be contiguous. The
-#                       full PAF never touches the disk.
+#                       changes, so a read's overlaps must be contiguous.
+#                       Peak disk is about the full PAF plus one sorted chunk.
 #   correct_inference : one job per chunk: --from-paf on CPU.
 #   correct_merge     : concatenates the chunks; stops on a read name that
 #                       two chunks both corrected.

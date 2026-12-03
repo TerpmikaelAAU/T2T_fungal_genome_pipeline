@@ -76,8 +76,8 @@ for _name, _s in SAMPLES.items():
         )
 
 # minq/minlen identify one cell of the read-filtering grid (see config.yaml
-# `filter:`); block identifies one dorado-correct chunk, version a dorado release. Constraining them to
-# digits keeps "{input}_q10_l5000" parsing as input="{input}", minq="10",
+# `filter:`); block identifies one dorado-correct chunk; version is a dorado
+# release (x.y.z). Constraining minq/minlen/block to digits keeps "{input}_q10_l5000" parsing as input="{input}", minq="10",
 # minlen="5000" instead of Snakemake trying every split. `selector` picks
 # which grid-winner strategy a downstream result came from (see SELECTORS
 # below and 6_01_highest_busco.smk). `asm` is which hifiasm pass a grid
@@ -379,7 +379,6 @@ def dorado_correct_bin(wildcards):
 # below already account for roughly 3x expansion on .gz reads.
 
 CPU_MEM_CAP = 1_500_000   # zen5x has 2.3 TB; stay well under
-GPU_MEM_CAP = 240_000     # bio-node10 has 256 TB total
 MAX_RUNTIME = 10080       # 7 days, BioCloud's ceiling
 
 def scaled_mem(factor, floor_mb, cap_mb=CPU_MEM_CAP):

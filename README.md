@@ -90,7 +90,7 @@ fails on paths that only exist on the cluster.
 | `dorado_correct.version` | `"0.8.3"` | dorado release for read correction, which runs on CPU only; see "Why read correction uses dorado 0.8.3". `path:` points at your own install; `dorado.path` is never used for correction. |
 | `dorado_correct.min_q`, `min_len` | `10`, `10000` | The one cutoff applied to reads going into dorado correct. |
 | `dorado_correct.index_size` | `"2G"` | dorado's `--index-size` for the overlap step. |
-| `dorado_correct.chunks` | `16` | Number of inference jobs per sample, each 64 CPUs and roughly 14x the input FASTQ in RAM. |
+| `dorado_correct.chunks` | `16` | Number of inference jobs per sample. They run in parallel, each with 64 CPUs and about 14x the input FASTQ in RAM. |
 | `ultralong.enabled` | `true` | Default for each sample's `ultralong`. |
 | `ultralong.min_q`, `min_len` | `10`, `50000` | Cutoff for the `--ul` reads. Check there is coverage above it: one large dataset had only ~3.5x above 20 kb. |
 | `hifiasm_min_input_mb` | `1` | Cells with less read data skip hifiasm and get an empty placeholder, because hifiasm crashes with an illegal instruction on a near-empty FASTQ (and retrying with more memory only repeats the crash). |
@@ -297,7 +297,7 @@ assembled before `logs/hifiasm/` existed show "no histogram".
   request it with `--gres=gpu:a10:1`.
 - Interactive jobs land on `bio-node11` (no GPU) unless you pass `--gres`.
 - The fat CPU nodes (`zen5x` ~2.3 TB, `zen3x` ~2 TB) suit hifiasm and dorado
-  correct's overlap step better than the GPU node.
+  correct (CPU only) better than the GPU node.
 - Compute nodes have internet access.
 - The SLURM account guess fails (`sacct: invalid option -- '1'`) harmlessly.
   If jobs get rejected over the account, set `slurm_account` under
