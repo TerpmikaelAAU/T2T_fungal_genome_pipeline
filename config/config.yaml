@@ -35,10 +35,11 @@ dorado_polish:
 
 dorado_correct:
   enabled: false
+  version: "0.8.3"
   min_q: 10
   min_len: 10000
-  index_size: "4G"
-  inference_device: "cuda:all"
+  index_size: "2G"
+  chunks: 16
 
 ultralong:
   enabled: true
