@@ -159,7 +159,7 @@ rule hifiasm_telo:
     log:
         "logs/telomere/{input}_q{minq}_l{minlen}_hifiasm_telo.log"
     container:
-        "docker://quay.io/biocontainers/hifiasm:0.25.0--h5ca1c30_0"
+        "docker://quay.io/biocontainers/hifiasm:0.24.0--h5ca1c30_0"
     conda:
         "../envs/hifiasm.yml"
     shell:

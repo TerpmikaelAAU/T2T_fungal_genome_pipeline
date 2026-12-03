@@ -170,7 +170,7 @@ back to every non-empty cell and say so in their logs (`logs/select/`,
 reads itself, and on a ~5 kb N50 dataset dorado correct discarded ~85% of
 the reads. When on, it runs once per sample at the `dorado_correct` cutoff,
 and only the grid's `min_len` values apply afterwards. Its output has no
-qualities, so it is padded with Q30: hifiasm drops reads below Q10.
+qualities, so it is padded with `#` (Q2), as in v1.0.0.
 
 ## Telomeres
 On in the shipped config; the keys are in "Global settings".
@@ -347,3 +347,9 @@ elsewhere, so the assemblies kept breaking there. 0.8.3 kept most of them,
 and assemblies from its reads closed most of those breaks.
 0.8.3 is also the last release we found whose correction runs on CPU:
 0.9.6 to 2.1.2 stop with "No CUDA GPUs are available" without a GPU.
+
+## Why hifiasm is pinned to 0.24.0
+hifiasm 0.25.0 with its default purging merged the two genome copies of a
+sample whose copies differ by a few percent, giving an assembly half the
+expected size. 0.24.0, the version v1.0.0 used, kept both. 0.24.0 also
+reads the `#` padding on dorado-corrected reads, which 0.25.0 would reject.

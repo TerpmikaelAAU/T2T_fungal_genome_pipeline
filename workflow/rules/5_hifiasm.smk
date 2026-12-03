@@ -3,6 +3,7 @@
 # does hifiasm's own ONT-specific correction, so dorado_correct is off by
 # default (see README.md on `dorado_correct`); `--ul` optionally adds a
 # second, fixed-cutoff ultralong read set (config `ultralong`).
+# Pinned to hifiasm 0.24.0; see README.md, "Why hifiasm is pinned to 0.24.0".
 rule hifiasm:
     input:
         unpack(hifiasm_inputs)
@@ -41,7 +42,7 @@ rule hifiasm:
     log:
         "logs/hifiasm/{input}_q{minq}_l{minlen}.log"
     container:
-        "docker://quay.io/biocontainers/hifiasm:0.25.0--h5ca1c30_0"
+        "docker://quay.io/biocontainers/hifiasm:0.24.0--h5ca1c30_0"
     conda:
         "../envs/hifiasm.yml"
     shell:
