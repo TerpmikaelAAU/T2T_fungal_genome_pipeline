@@ -141,6 +141,8 @@ def _hifiasm_telo_time(wildcards, input, attempt):
     return scaled_time(0.3, 720)(wildcards, input, attempt)
 
 
+# Pinned to hifiasm 0.24.0, like rule hifiasm; see README.md, "Why hifiasm
+# is pinned to 0.24.0".
 rule hifiasm_telo:
     input:
         unpack(hifiasm_inputs),
@@ -159,7 +161,7 @@ rule hifiasm_telo:
     log:
         "logs/telomere/{input}_q{minq}_l{minlen}_hifiasm_telo.log"
     container:
-        "docker://quay.io/biocontainers/hifiasm:0.25.0--h5ca1c30_0"
+        "docker://quay.io/biocontainers/hifiasm:0.24.0--h5ca1c30_0"
     conda:
         "../envs/hifiasm.yml"
     shell:
