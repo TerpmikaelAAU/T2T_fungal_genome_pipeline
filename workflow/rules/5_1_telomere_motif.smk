@@ -141,6 +141,8 @@ def _hifiasm_telo_time(wildcards, input, attempt):
     return scaled_time(0.3, 720)(wildcards, input, attempt)
 
 
+# Pinned to hifiasm 0.24.0, like rule hifiasm; see README.md, "Why hifiasm
+# is pinned to 0.24.0".
 rule hifiasm_telo:
     input:
         unpack(hifiasm_inputs),

@@ -352,4 +352,4 @@ and assemblies from its reads closed most of those breaks.
 hifiasm 0.25.0 with its default purging merged the two genome copies of a
 sample whose copies differ by a few percent, giving an assembly half the
 expected size. 0.24.0, the version v1.0.0 used, kept both. 0.24.0 also
-reads the `#` padding on dorado-corrected reads, which 0.25.0 would reject.
+keeps dorado-corrected reads padded with `#`, which 0.25.0 would drop.
