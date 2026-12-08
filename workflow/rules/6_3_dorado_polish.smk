@@ -2,14 +2,15 @@
 # winning assembly using the aligned reads (dorado_align). dorado picks the
 # model from the basecaller model in the BAM's @RG header, and its more
 # accurate move-table model only when the reads carry one (pod5 basecalled
-# here, or a BAM/FASTQ basecalled with --emit-moves). GPU-only. Runs once per
+# here, or a BAM/FASTQ basecalled with --emit-moves). Runs once per
 # DISTINCT winner (see 6_05_polish_once.smk); polished_assembly then hands
 # the result to every selector that picked it. Output is temp() --
 # final_genome (9_stats.smk) copies it into
 # results/{sample}/{selector}/{sample}_{selector}_final.fasta.
-# GPU by default; config `dorado_polish.device: "cpu"` runs it on a CPU node
-# instead (POLISH_DEVICE in the Snakefile). --threads matters there: without
-# it dorado uses every core on the node, not the ones SLURM gave the job.
+# CPU by default; config `dorado_polish.device: "cuda:all"` runs it on the
+# GPU node instead (POLISH_DEVICE in the Snakefile). --threads matters on
+# CPU: without it dorado uses every core on the node, not the ones SLURM gave
+# the job.
 # --ignore-read-groups: a BAM merged from several runs (or a run that was
 # restarted) has one read group per run, which polish otherwise rejects;
 # all of them must still share one basecalling model.

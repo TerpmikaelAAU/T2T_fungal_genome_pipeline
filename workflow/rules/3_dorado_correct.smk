@@ -30,6 +30,7 @@ rule correct_overlap:
     params:
         dir = lambda w: f"data/dorado/{w.input}",
         n = CORRECT_CHUNKS,
+        extra = CORRECT_OVERLAP_ARGS,
     threads:
         64
     # Peaked at ~10x the input FASTQ (12.5 GB in, 129 GB, 1.5 h at --index-size
@@ -49,7 +50,7 @@ rule correct_overlap:
         rm -rf "$raw" && mkdir -p "$raw"
         "{input.dorado}" correct {input.a} \
             -i {config[dorado_correct][index_size]} \
-            --to-paf \
+            --to-paf {params.extra} \
             --device cpu \
             --threads {threads} 2> {log} \
           | awk -F'\t' -v n={params.n} -v d="$raw" '
@@ -75,12 +76,15 @@ rule correct_inference:
         a = temp("data/dorado/{input}/chunk_{block}.fasta")
     threads:
         64
-    # 1/16 of a 12.5 GB input: 95-172 GB, 40-105 min each at 64 threads.
+    # 0.8.3, 1/16 of a 12.5 GB input: 95-172 GB, 40-105 min each at 64
+    # threads. Releases >= 0.9.6 run --legacy-windowing, ~8x slower.
     retries:
         0 if workflow.remote_exec else 2
+    params:
+        extra = CORRECT_INFER_ARGS,
     resources:
         mem_mb = scaled_mem(14, 64000),
-        runtime = scaled_time(0.05, 480),
+        runtime = scaled_time(CORRECT_INFER_TIME, 480),
     log:
         "logs/correct_inference/{input}_chunk{block}.log"
     shell:
@@ -96,7 +100,7 @@ rule correct_inference:
         ln -sf "$(realpath {input.a})" "$reads"
         trap 'rm -f "$reads" "$reads.fai"' EXIT
         "{input.dorado}" correct "$reads" \
-            --from-paf {input.paf} \
+            --from-paf {input.paf} {params.extra} \
             --device cpu \
             --threads {threads} > {output.a} 2> {log}
         if grep -q '\[error\]' {log}; then exit 1; fi

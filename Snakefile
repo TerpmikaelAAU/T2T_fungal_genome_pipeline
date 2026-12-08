@@ -436,19 +436,39 @@ for _rule, _res in resources.items():
         raise ValueError(f"resources['{_rule}']['runtime'] = {_res['runtime']} min "
                          f"exceeds MAX_RUNTIME ({MAX_RUNTIME} min)")
 
-# GPU request for BioCloud's single A10 node (bio-node10).
+# GPU request for BioCloud's single A10 node (bio-node10). Only basecalling
+# asks for it by default: that node is small and its queue is long.
 GPU_GRES = "gpu:a10:1"
 
-# dorado correct runs on CPU only: 0.8.3 was only tested there, and later
-# releases need the GPU for inference. Older configs still name a device.
+# dorado correct runs on CPU only. Older configs still name a device.
 if config["dorado_correct"].get("inference_device", "cpu") != "cpu":
     logger.warning("dorado_correct.inference_device is ignored: read "
                    "correction always runs on CPU (see README.md).")
 
-# Polishing likewise (config `dorado_polish.device`). dorado's CPU path
-# runs one torch thread per inference worker, so on CPU it gets a whole
-# node's worth of workers instead of the GPU default of 2.
-POLISH_DEVICE = config.get("dorado_polish", {}).get("device", "cuda:all")
+# Releases after 0.8.3 need extra flags to behave like it (README.md, "Why
+# read correction uses dorado 0.8.3"):
+#   >= 0.9.5: the overlap defaults changed (--mid-occ-frac 0.05,
+#             --min-chain-score 2500) and drop reads in long repeats; set
+#             them back. 0.8.3 doesn't have these flags.
+#   >= 0.9.6: inference puts batches in CUDA pinned memory, which aborts on
+#             CPU ("No CUDA GPUs are available", dorado issue #1481).
+#             --legacy-windowing avoids it, at about 8x 0.8.3's runtime.
+# With dorado_correct.path, version must still name that binary's release.
+def _version_tuple(v):
+    try:
+        return tuple(int(x) for x in str(v).split("."))
+    except ValueError:
+        raise WorkflowError(f"dorado_correct.version '{v}' is not x.y.z")
+_dcv = _version_tuple(DORADO_CORRECT_VERSION)
+CORRECT_OVERLAP_ARGS = ("--mid-occ-frac 0.0002 --min-chain-score 4000"
+                        if _dcv >= (0, 9, 5) else "")
+CORRECT_INFER_ARGS = "--legacy-windowing" if _dcv >= (0, 9, 6) else ""
+CORRECT_INFER_TIME = 0.4 if _dcv >= (0, 9, 6) else 0.05
+
+# Polishing runs on CPU by default too (config `dorado_polish.device`).
+# dorado's CPU path runs one torch thread per inference worker, so on CPU it
+# gets a whole node's worth of workers instead of the GPU default of 2.
+POLISH_DEVICE = config.get("dorado_polish", {}).get("device", "cpu")
 POLISH_GRES = "" if POLISH_DEVICE == "cpu" else GPU_GRES
 POLISH_THREADS = 64 if POLISH_DEVICE == "cpu" else 16
 

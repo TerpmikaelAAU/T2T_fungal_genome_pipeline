@@ -31,7 +31,7 @@ dorado:
   version: "2.1.2"
 
 dorado_polish:
-  device: "cuda:all"
+  device: "cpu"
 
 dorado_correct:
   enabled: false

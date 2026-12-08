@@ -85,9 +85,9 @@ fails on paths that only exist on the cluster.
 | Setting | Shipped | What it does |
 |---|---|---|
 | `dorado.version` | `"2.1.2"` | dorado release for basecalling, alignment and polishing, fetched on first use. Use `path:` instead to point at your own install. |
-| `dorado_polish.device` | `"cuda:all"` | `"cpu"` polishes on a normal node when the GPU node is down or busy. Much slower. |
+| `dorado_polish.device` | `"cpu"` | `"cuda:all"` polishes on the GPU node instead: faster, but its queue can take a day. Only basecalling uses the GPU otherwise. |
 | `dorado_correct.enabled` | `false` | Default for each sample's `dorado_correct`. |
-| `dorado_correct.version` | `"0.8.3"` | dorado release for read correction, which runs on CPU only; see "Why read correction uses dorado 0.8.3". `path:` points at your own install; `dorado.path` is never used for correction. |
+| `dorado_correct.version` | `"0.8.3"` | dorado release for read correction, which runs on CPU only; see "Why read correction uses dorado 0.8.3". `path:` points at your own install (still set `version` to its release); `dorado.path` is never used for correction. |
 | `dorado_correct.min_q`, `min_len` | `10`, `10000` | The one cutoff applied to reads going into dorado correct. |
 | `dorado_correct.index_size` | `"2G"` | dorado's `--index-size` for the overlap step. |
 | `dorado_correct.chunks` | `16` | Number of inference jobs per sample. They run in parallel, each with 64 CPUs and about 14x the input FASTQ in RAM. |
@@ -345,8 +345,14 @@ assemblies broke at long, near-identical repeats, dorado 2.1.2 kept a far
 smaller share of the reads lying in those repeats than of the reads
 elsewhere, so the assemblies kept breaking there. 0.8.3 kept most of them,
 and assemblies from its reads closed most of those breaks.
-0.8.3 is also the last release we found whose correction runs on CPU:
-0.9.6 to 2.1.2 stop with "No CUDA GPUs are available" without a GPU.
+Later releases can be set with `dorado_correct.version`, and the pipeline
+adds the flags that make them behave like 0.8.3:
+- From 0.9.5 the overlap defaults drop repeat reads; the pipeline passes
+  `--mid-occ-frac 0.0002 --min-chain-score 4000`.
+- From 0.9.6 inference stops on CPU with "No CUDA GPUs are available"
+  (dorado issue #1481); the pipeline passes `--legacy-windowing`. On 0.8.3's
+  overlaps that gave the same read lengths as 0.8.3 but took about 8x as
+  long, which is why 0.8.3 stays the default.
 
 ## Why hifiasm is pinned to 0.24.0
 hifiasm 0.25.0 with its default purging merged the two genome copies of a
