@@ -345,12 +345,13 @@ assemblies broke at long, near-identical repeats, dorado 2.1.2 kept a far
 smaller share of the reads lying in those repeats than of the reads
 elsewhere, so the assemblies kept breaking there. 0.8.3 kept most of them,
 and assemblies from its reads closed most of those breaks.
-Later releases can be set with `dorado_correct.version`, and the pipeline
-adds the flags that make them behave like 0.8.3:
-- From 0.9.5 the overlap defaults drop repeat reads; the pipeline passes
-  `--mid-occ-frac 0.0002 --min-chain-score 4000`.
-- From 0.9.6 inference stops on CPU with "No CUDA GPUs are available"
-  (dorado issue #1481); the pipeline passes `--legacy-windowing`. On 0.8.3's
+Later releases can be set with `dorado_correct.version`. From 0.9.5 the
+pipeline adds the flags that should make them behave like 0.8.3 (not yet
+tested end to end):
+- The overlap defaults drop repeat reads; the pipeline passes
+  `--mid-occ-frac 0.0002 --min-chain-score 4000`, 0.8.3's values.
+- Inference stops on CPU with "No CUDA GPUs are available" (dorado issue
+  #1481); the pipeline passes `--legacy-windowing`. On 0.8.3's
   overlaps that gave the same read lengths as 0.8.3 but took about 8x as
   long, which is why 0.8.3 stays the default.
 

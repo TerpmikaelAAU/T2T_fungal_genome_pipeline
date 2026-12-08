@@ -447,12 +447,12 @@ if config["dorado_correct"].get("inference_device", "cpu") != "cpu":
 
 # Releases after 0.8.3 need extra flags to behave like it (README.md, "Why
 # read correction uses dorado 0.8.3"):
-#   >= 0.9.5: the overlap defaults changed (--mid-occ-frac 0.05,
-#             --min-chain-score 2500) and drop reads in long repeats; set
-#             them back. 0.8.3 doesn't have these flags.
-#   >= 0.9.6: inference puts batches in CUDA pinned memory, which aborts on
-#             CPU ("No CUDA GPUs are available", dorado issue #1481).
-#             --legacy-windowing avoids it, at about 8x 0.8.3's runtime.
+# from 0.9.5, the overlap defaults changed (--mid-occ-frac 0.05,
+# --min-chain-score 2500) and drop reads in long repeats, so they are set
+# back; and inference puts batches in CUDA pinned memory, which aborts on CPU
+# ("No CUDA GPUs are available", dorado issue #1481), so it runs with
+# --legacy-windowing, at about 8x 0.8.3's runtime. 0.8.3 has none of these
+# flags.
 # With dorado_correct.path, version must still name that binary's release.
 def _version_tuple(v):
     try:
@@ -462,8 +462,8 @@ def _version_tuple(v):
 _dcv = _version_tuple(DORADO_CORRECT_VERSION)
 CORRECT_OVERLAP_ARGS = ("--mid-occ-frac 0.0002 --min-chain-score 4000"
                         if _dcv >= (0, 9, 5) else "")
-CORRECT_INFER_ARGS = "--legacy-windowing" if _dcv >= (0, 9, 6) else ""
-CORRECT_INFER_TIME = 0.4 if _dcv >= (0, 9, 6) else 0.05
+CORRECT_INFER_ARGS = "--legacy-windowing" if _dcv >= (0, 9, 5) else ""
+CORRECT_INFER_TIME = 0.2 if _dcv >= (0, 9, 5) else 0.05
 
 # Polishing runs on CPU by default too (config `dorado_polish.device`).
 # dorado's CPU path runs one torch thread per inference worker, so on CPU it

@@ -1,5 +1,5 @@
 # ============================================================================
-#  dorado correct 0.8.3, on CPU, with the inference split into chunks
+#  dorado correct (0.8.3 by default), on CPU, with the inference split into chunks
 # ============================================================================
 # Correction uses its own dorado release (dorado_correct.version, 0.8.3; see
 # README.md, "Why read correction uses dorado 0.8.3"). 0.8.3 has --to-paf and
@@ -77,7 +77,7 @@ rule correct_inference:
     threads:
         64
     # 0.8.3, 1/16 of a 12.5 GB input: 95-172 GB, 40-105 min each at 64
-    # threads. Releases >= 0.9.6 run --legacy-windowing, ~8x slower.
+    # threads. Releases >= 0.9.5 run --legacy-windowing, ~8x slower.
     retries:
         0 if workflow.remote_exec else 2
     params:
