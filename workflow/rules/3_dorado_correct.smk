@@ -75,15 +75,17 @@ rule correct_inference:
     output:
         a = temp("data/dorado/{input}/chunk_{block}.fasta")
     threads:
-        64
+        CORRECT_INFER_THREADS
     # 0.8.3, 1/16 of a 12.5 GB input: 95-172 GB, 40-105 min each at 64
     # threads. Releases >= 0.9.5 run --legacy-windowing, ~8x slower.
+    # inference_mem_gb > 0 fixes the memory instead (still doubled on retry).
     retries:
         0 if workflow.remote_exec else 2
     params:
         extra = CORRECT_INFER_ARGS,
     resources:
-        mem_mb = scaled_mem(14, 64000),
+        mem_mb = (scaled_mem(0, int(CORRECT_INFER_MEM_GB * 1024))
+                  if CORRECT_INFER_MEM_GB else scaled_mem(14, 64000)),
         runtime = scaled_time(CORRECT_INFER_TIME, 480),
     log:
         "logs/correct_inference/{input}_chunk{block}.log"

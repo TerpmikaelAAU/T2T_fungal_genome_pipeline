@@ -40,6 +40,9 @@ dorado_correct:
   min_len: 10000
   index_size: "2G"
   chunks: 16
+  batch_size: 0
+  inference_threads: 64
+  inference_mem_gb: 0
 
 ultralong:
   enabled: true
