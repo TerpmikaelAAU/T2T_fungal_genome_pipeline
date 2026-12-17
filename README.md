@@ -92,7 +92,7 @@ fails on paths that only exist on the cluster.
 | `dorado_correct.index_size` | `"2G"` | dorado's `--index-size` for the overlap step. |
 | `dorado_correct.chunks` | `16` | Number of inference jobs per sample. They run in parallel, sized by the three keys below. |
 | `dorado_correct.batch_size` | `0` | dorado's `--batch-size` for inference; `0` leaves dorado's own. The batch size sets the memory: in a test with dorado 2.2.0 on CPU and 2,500 reads per job, batch 32 peaked at 7.5 GB and 256 at 42 GB, with the same runtime and identical corrected reads. That dorado kept about one core busy whatever `--threads` said. |
-| `dorado_correct.inference_threads` | `64` | CPUs per inference job. Many small jobs (`chunks: 128`, `batch_size: 32`, `inference_threads: 2`, `inference_mem_gb: 20`) waste far fewer CPUs than 16 jobs of 64. |
+| `dorado_correct.inference_threads` | `64` | CPUs per inference job. Many small jobs (`chunks: 128`, `batch_size: 32`, `inference_threads: 2`, `inference_mem_gb: 20`) waste far fewer CPUs than 16 jobs of 64. Each job's time limit grows by 16x64 / (chunks x threads), never below the 64-thread limit: 4x for that example. |
 | `dorado_correct.inference_mem_gb` | `0` | Memory per inference job in GB, doubled on a retry; `0` gives about 14x the input FASTQ (at least 64 GB). |
 | `ultralong.enabled` | `true` | Default for each sample's `ultralong`. |
 | `ultralong.min_q`, `min_len` | `10`, `50000` | Cutoff for the `--ul` reads. Check there is coverage above it: one large dataset had only ~3.5x above 20 kb. |

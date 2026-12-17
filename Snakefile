@@ -489,6 +489,10 @@ if CORRECT_BATCH < 0 or CORRECT_INFER_MEM_GB < 0 or CORRECT_INFER_THREADS < 1:
                         "be >= 0, inference_threads >= 1")
 if CORRECT_BATCH:
     CORRECT_INFER_ARGS = f"{CORRECT_INFER_ARGS} --batch-size {CORRECT_BATCH}".strip()
+# The runtime factor above was measured with 16 jobs of 64 threads. Each job's
+# walltime grows with its share of the reads per thread, in case dorado does
+# use every thread it gets: 128 jobs of 2 threads get 4x. Never less than 1x.
+CORRECT_INFER_TIME *= max(1.0, (16 * 64) / (CORRECT_CHUNKS * CORRECT_INFER_THREADS))
 
 include: "workflow/rules/0_0_get_dorado.smk"
 include: "workflow/rules/0_1_basecall.smk"
