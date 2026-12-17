@@ -477,6 +477,19 @@ CORRECT_CHUNKS = int(config["dorado_correct"].get("chunks", 16))
 if CORRECT_CHUNKS < 1:
     raise WorkflowError("dorado_correct.chunks must be at least 1")
 
+# Size of each inference job (README.md, "Configuring a run"). On CPU, dorado
+# 2.2.0 kept about one core busy whatever --threads said, so many small jobs
+# (--batch-size 32, 2 CPUs, a fixed memory) waste fewer CPUs.
+# 0 keeps the old sizing: dorado's own batch size, 64 CPUs, 14x the input.
+CORRECT_BATCH = int(config["dorado_correct"].get("batch_size", 0))
+CORRECT_INFER_THREADS = int(config["dorado_correct"].get("inference_threads", 64))
+CORRECT_INFER_MEM_GB = float(config["dorado_correct"].get("inference_mem_gb", 0))
+if CORRECT_BATCH < 0 or CORRECT_INFER_MEM_GB < 0 or CORRECT_INFER_THREADS < 1:
+    raise WorkflowError("dorado_correct: batch_size and inference_mem_gb must "
+                        "be >= 0, inference_threads >= 1")
+if CORRECT_BATCH:
+    CORRECT_INFER_ARGS = f"{CORRECT_INFER_ARGS} --batch-size {CORRECT_BATCH}".strip()
+
 include: "workflow/rules/0_0_get_dorado.smk"
 include: "workflow/rules/0_1_basecall.smk"
 include: "workflow/rules/0_2_bam_to_fastq.smk"
